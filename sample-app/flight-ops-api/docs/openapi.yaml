@@ -16,7 +16,7 @@ components:
       name: flightNumber
       in: path
       required: true
-      schema: { type: string, pattern: '^AI-?\d{2,4}$', example: AI-503 }
+      schema: { type: string, pattern: '^[Aa][Ii]-?\d{2,4}$', example: AI-503 }
   responses:
     Error:
       description: Error
@@ -43,6 +43,24 @@ components:
     FlightStatus:
       type: string
       enum: [SCHEDULED, BOARDING, DELAYED, DEPARTED, CANCELLED, ARRIVED]
+    GateOptionConflict:
+      type: object
+      required: [flightNumber, estimatedDeparture, minutesApart]
+      properties:
+        flightNumber: { type: string, example: AI-143 }
+        estimatedDeparture: { type: string, format: date-time }
+        minutesApart: { type: integer, minimum: 0, description: Absolute difference in whole minutes }
+    GateOption:
+      type: object
+      required: [gate, current, available, conflicts]
+      properties:
+        gate: { type: string, example: '14' }
+        current: { type: boolean }
+        available: { type: boolean, description: True when no other active flight conflicts }
+        conflicts:
+          type: array
+          description: Sorted by minutesApart ascending, then by flight number.
+          items: { $ref: '#/components/schemas/GateOptionConflict' }
     Flight:
       type: object
       properties:
@@ -158,6 +176,51 @@ paths:
       parameters: [{ $ref: '#/components/parameters/FlightNumber' }]
       responses:
         '200': { description: Events, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/FlightEvent' } } } } } } }
+  /flights/{flightNumber}/gate-options:
+    get:
+      summary: List conflict-aware gate options (operations)
+      description: >
+        Read-only preview of gate availability using the same turnaround rule as an unforced
+        gate move. Another flight conflicts if its estimated departure is less than 45 minutes
+        apart and it is not DEPARTED, CANCELLED, or ARRIVED. A conflicted current gate is
+        reported as unavailable; PATCH to the unchanged gate is still a no-op.
+        The API key is checked before path and query validation.
+      security: [{ apiKey: [] }]
+      parameters:
+        - $ref: '#/components/parameters/FlightNumber'
+        - name: availableOnly
+          in: query
+          description: Set to the literal string 'true' to exclude unavailable gates.
+          schema: { type: string, enum: ['true', 'false'], default: 'false' }
+      responses:
+        '200':
+          description: Gate options for an active flight
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    description: >
+                      Available gates first. Within each group, the current gate comes first,
+                      followed by ascending numeric gate number.
+                    items: { $ref: '#/components/schemas/GateOption' }
+                  meta:
+                    type: object
+                    required: [flightNumber, turnaroundMinutes, recommendedGate]
+                    properties:
+                      flightNumber: { type: string, example: AI-503 }
+                      turnaroundMinutes: { type: integer, example: 45 }
+                      recommendedGate:
+                        type: string
+                        nullable: true
+                        description: First available gate other than the current gate, or null if none exists.
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
   /flights/{flightNumber}/status:
     patch:
       summary: Update flight status (operations)

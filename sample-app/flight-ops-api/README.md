@@ -49,6 +49,7 @@ Full contract: [`docs/openapi.yaml`](docs/openapi.yaml).
 | GET | `/api/flights` | – | Departures, filter by `status`, `gate`, `destination`, `q` |
 | GET | `/api/flights/:flightNumber` | – | One flight |
 | GET | `/api/flights/:flightNumber/events` | – | Status / gate / delay timeline |
+| GET | `/api/flights/:flightNumber/gate-options` | key | Gate availability and conflicts; `?availableOnly=true` hides unavailable gates |
 | PATCH | `/api/flights/:flightNumber/status` | key | Status transitions (state machine), delays, cancellations |
 | PATCH | `/api/flights/:flightNumber/gate` | key | Gate change with 45-min conflict check + passenger notifications |
 | GET | `/api/flights/:flightNumber/passengers` | key | Manifest (PII) |
@@ -59,6 +60,8 @@ Full contract: [`docs/openapi.yaml`](docs/openapi.yaml).
 | GET | `/api/passengers?name=` | key | Passenger search |
 | GET | `/api/notifications` | key | Outbound passenger notifications |
 | GET | `/api/ops-alerts` | key | Delay alerts raised for operations |
+
+Gate options are a read-only preview, not a reservation. Availability uses the same conflict check as an unforced gate move. The current gate can be unavailable even though PATCH to the unchanged gate is a no-op.
 
 ## Architecture
 
