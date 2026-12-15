@@ -197,6 +197,54 @@ paths:
         '200': { description: Updated flight; meta.notificationsQueued is the number of passenger notifications }
         '400': { $ref: '#/components/responses/Error' }
         '409': { description: Gate occupied or flight already departed }
+  /flights/{flightNumber}/gate-options:
+    get:
+      summary: Availability of every gate for this flight, using the same 45-minute rule as a gate change (operations)
+      security: [{ apiKey: [] }]
+      parameters:
+        - { $ref: '#/components/parameters/FlightNumber' }
+        - name: availableOnly
+          in: query
+          required: false
+          description: When true, only available gates are returned. Any value other than true or false is rejected.
+          schema: { type: string, enum: ['true', 'false'] }
+      responses:
+        '200':
+          description: Gates ordered available first, then current gate, then numeric gate number
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [gate, current, available, conflicts]
+                      properties:
+                        gate: { type: string, example: '14' }
+                        current: { type: boolean }
+                        available: { type: boolean }
+                        conflicts:
+                          type: array
+                          description: Sorted by minutesApart ascending, then flight number
+                          items:
+                            type: object
+                            required: [flightNumber, estimatedDeparture, minutesApart]
+                            properties:
+                              flightNumber: { type: string, example: AI-143 }
+                              estimatedDeparture: { type: string, format: date-time }
+                              minutesApart: { type: integer, minimum: 0, description: Absolute whole minutes }
+                  meta:
+                    type: object
+                    properties:
+                      flightNumber: { type: string }
+                      turnaroundMinutes: { type: integer, example: 45 }
+                      recommendedGate: { type: string, nullable: true, description: First available gate other than the current one }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { description: Flight is departed, arrived or cancelled }
   /flights/{flightNumber}/passengers:
     get:
       summary: Passenger manifest (operations)

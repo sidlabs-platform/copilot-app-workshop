@@ -3,7 +3,13 @@ import { parseBody, parseParams, parseQuery } from '../middleware/validate.js';
 import type { FlightService } from '../services/flightService.js';
 import type { GateChangeService } from '../services/gateChangeService.js';
 import type { PassengerService } from '../services/passengerService.js';
-import { flightListQuery, flightNumberParam, gateChangeBody, statusUpdateBody } from './schemas.js';
+import {
+  flightListQuery,
+  flightNumberParam,
+  gateChangeBody,
+  gateOptionsQuery,
+  statusUpdateBody,
+} from './schemas.js';
 
 export function flightRoutes(deps: {
   flights: FlightService;
@@ -40,6 +46,20 @@ export function flightRoutes(deps: {
     res.json({
       data: result.flight,
       meta: { previousGate: result.previousGate, notificationsQueued: result.notifications.length },
+    });
+  });
+
+  router.get('/:flightNumber/gate-options', deps.requireApiKey, (req, res) => {
+    const { flightNumber } = parseParams(flightNumberParam, req);
+    const { availableOnly } = parseQuery(gateOptionsQuery, req);
+    const result = deps.gateChanges.getGateOptions(flightNumber, { availableOnly });
+    res.json({
+      data: result.options,
+      meta: {
+        flightNumber: result.flightNumber,
+        turnaroundMinutes: result.turnaroundMinutes,
+        recommendedGate: result.recommendedGate,
+      },
     });
   });
 

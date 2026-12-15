@@ -4,7 +4,7 @@ import { badRequest, conflict, notFound } from '../utils/errors.js';
 import { newId } from '../utils/ids.js';
 import type { Logger } from '../utils/logger.js';
 import { formatIst, minutesBetween } from '../utils/time.js';
-import { isKnownGate } from './gates.js';
+import { GATES, isKnownGate } from './gates.js';
 import type { NotificationQueue } from './notificationQueue.js';
 
 /** Two departures can't share a gate if their estimated departures are closer than this. */
@@ -14,6 +14,26 @@ export interface GateChangeResult {
   flight: Flight;
   previousGate: string;
   notifications: PassengerNotification[];
+}
+
+export interface GateConflict {
+  flightNumber: string;
+  estimatedDeparture: string;
+  minutesApart: number;
+}
+
+export interface GateOption {
+  gate: string;
+  current: boolean;
+  available: boolean;
+  conflicts: GateConflict[];
+}
+
+export interface GateOptionsResult {
+  flightNumber: string;
+  turnaroundMinutes: number;
+  recommendedGate: string | null;
+  options: GateOption[];
 }
 
 export class GateChangeService {
@@ -36,13 +56,48 @@ export class GateChangeService {
       );
   }
 
+  private assertChangeable(flight: Flight): void {
+    if (['DEPARTED', 'ARRIVED', 'CANCELLED'].includes(flight.status)) {
+      throw conflict(`Cannot change gate for a ${flight.status.toLowerCase()} flight`);
+    }
+  }
+
+  /** Reports, for every known gate, whether the flight could move there, using the same rule as changeGate. */
+  getGateOptions(flightNumber: string, options: { availableOnly?: boolean } = {}): GateOptionsResult {
+    const flight = this.repos.flights.findByNumber(flightNumber);
+    if (!flight) throw notFound(`Flight ${flightNumber}`);
+    this.assertChangeable(flight);
+
+    const all: GateOption[] = GATES.map((gate) => {
+      const conflicts = this.findConflicts(flight, gate)
+        .map((other) => ({
+          flightNumber: other.flightNumber,
+          estimatedDeparture: other.estimatedDeparture,
+          minutesApart: Math.abs(minutesBetween(other.estimatedDeparture, flight.estimatedDeparture)),
+        }))
+        .sort((a, b) => a.minutesApart - b.minutesApart || a.flightNumber.localeCompare(b.flightNumber));
+      return { gate, current: gate === flight.gate, available: conflicts.length === 0, conflicts };
+    }).sort(
+      (a, b) =>
+        Number(b.available) - Number(a.available) ||
+        Number(b.current) - Number(a.current) ||
+        Number(a.gate) - Number(b.gate),
+    );
+
+    const recommended = all.find((o) => o.available && !o.current);
+    return {
+      flightNumber: flight.flightNumber,
+      turnaroundMinutes: GATE_TURNAROUND_MINUTES,
+      recommendedGate: recommended ? recommended.gate : null,
+      options: options.availableOnly ? all.filter((o) => o.available) : all,
+    };
+  }
+
   changeGate(flightNumber: string, newGate: string, options: { force?: boolean } = {}): GateChangeResult {
     const flight = this.repos.flights.findByNumber(flightNumber);
     if (!flight) throw notFound(`Flight ${flightNumber}`);
     if (!isKnownGate(newGate)) throw badRequest(`Unknown gate ${newGate}`);
-    if (['DEPARTED', 'ARRIVED', 'CANCELLED'].includes(flight.status)) {
-      throw conflict(`Cannot change gate for a ${flight.status.toLowerCase()} flight`);
-    }
+    this.assertChangeable(flight);
     if (flight.gate === newGate) {
       return { flight, previousGate: newGate, notifications: [] };
     }

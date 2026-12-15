@@ -30,6 +30,13 @@ export const gateChangeBody = z.object({
   force: z.boolean().optional(),
 });
 
+export const gateOptionsQuery = z.object({
+  availableOnly: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((v) => v === 'true'),
+});
+
 export const pnrParam = z.object({ pnr: z.string().regex(/^[A-Za-z0-9]{6}$/, 'PNR must be 6 characters') });
 
 export const passengerSearchQuery = z.object({ name: z.string().trim().min(2).max(60) });

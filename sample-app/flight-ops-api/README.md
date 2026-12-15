@@ -51,6 +51,7 @@ Full contract: [`docs/openapi.yaml`](docs/openapi.yaml).
 | GET | `/api/flights/:flightNumber/events` | – | Status / gate / delay timeline |
 | PATCH | `/api/flights/:flightNumber/status` | key | Status transitions (state machine), delays, cancellations |
 | PATCH | `/api/flights/:flightNumber/gate` | key | Gate change with 45-min conflict check + passenger notifications |
+| GET | `/api/flights/:flightNumber/gate-options` | key | Availability of every gate for the flight (same 45-min rule as the gate change); optional `availableOnly=true` |
 | GET | `/api/flights/:flightNumber/passengers` | key | Manifest (PII) |
 | GET | `/api/flights/:flightNumber/manifest.csv` | key | Manifest CSV export |
 | GET | `/api/gates` | – | Gates with their flights |
